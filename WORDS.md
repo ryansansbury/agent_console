@@ -80,6 +80,12 @@ Four AI agents worked one morning on small jobs in throwaway copies of four proj
 
 What's AI and what's code
 
+## how.map_cols
+
+- part = The part
+- who = Done by
+- check = How it's checked
+
 ## how.map
 
 - Choosing the next tool call = AI | Recorded and scored on the jobs with the policy's events
@@ -706,6 +712,14 @@ Back
 ## ui.tour_close
 
 Close
+
+## ui.code_failed
+
+The code didn't load. The connection may have dropped.
+
+## ui.code_retry
+
+Try again
 
 ## ui.tour_count
 

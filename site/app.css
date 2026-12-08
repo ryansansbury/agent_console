@@ -359,7 +359,11 @@ button.kpi:hover { background: #121925; }
   border-radius: 6px; transition: background .15s; }
 .rule:hover { background: #fafbfc; }
 .rule .num { font: 600 11px var(--mono); color: var(--muted); padding-top: 3px; }
-.rule .what { font-size: 13px; font-weight: 600; }
+/* The rule's name opens its reason (12/8), so it looks like the name it was with a dotted line under it. */
+.rule .what { font: inherit; font-size: 13px; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; text-align: left;
+  cursor: pointer; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+.rule .what:hover, .rule .what[aria-expanded='true'] { text-decoration-style: solid; }
+.rule .why { grid-column: 2 / 4; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
 .rule .tag { font: 600 10.5px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; margin-left: 8px; }
 .pol h3 { margin: 16px 0 6px; }
 .pol h3:first-child { margin-top: 0; }
@@ -436,6 +440,11 @@ table.map td:nth-child(2) { width: 22%; }
 #code-tree p { font: 700 11px var(--mono); color: var(--muted); margin: 8px 0 2px; }
 #code-tree button { display: block; width: 100%; text-align: left; font: 12px var(--mono); padding: 2px 6px; border-radius: 6px; }
 #code-tree button.on { background: var(--cyan-bg); color: var(--cyan-ink); }
+/* A failed load of the code (12/8): the reason and a button to try again, which isn't a file in the list. */
+#code-tree .code-failed { display: grid; gap: 8px; justify-items: start; padding: 6px 2px; font-size: 12.5px; color: var(--muted); }
+#code-tree .code-failed button { display: inline-flex; width: auto; font-family: inherit; font-size: 12.5px; font-weight: 600; padding: 5px 12px; }
+/* The map's column names are there for screen readers; the rows read without a visible head (12/8). */
+table.map thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #code-path { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
 #code-body { font-size: 12px; line-height: 1.5; background: var(--soft); border-radius: 10px; padding: 12px; max-height: 540px; overflow: auto; white-space: pre; }
 

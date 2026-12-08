@@ -5,6 +5,7 @@ site/data.js.
 Every visible word comes from WORDS.md. No inline style or script, so the site's security policy can stay strict.
 """
 from html import escape as esc
+from urllib.parse import quote
 
 from app import code_view
 
@@ -13,6 +14,12 @@ MARK = ('<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><def
         '<rect width="28" height="28" rx="8" fill="url(#brand-ink)"/><path d="M8 10l4 4-4 4" fill="none" stroke="#22d3ee" '
         'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 18h6" stroke="#fff" stroke-width="2.2" '
         'stroke-linecap="round"/></svg>')
+# The tab's icon is the brand mark in the page itself, so it needs no file and the page's policy (img-src 'self' data:)
+# already allows it (12/8: the tab showed a blank icon before).
+ICON = "data:image/svg+xml," + quote(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#141b26"/>'
+    '<path d="M8 10l4 4-4 4" fill="none" stroke="#22d3ee" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
+    '<path d="M14 18h6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>', safe="")
 PLAY = ("<svg class='i solid' viewBox='0 0 24 24' aria-hidden='true' focusable='false'><path d='M8 5.2v13.6a1 1 0 0 0 1.5.9l10.6-6.8a1 1 0 0 0 "
         "0-1.7L9.5 4.3A1 1 0 0 0 8 5.2z'/></svg>")
 THEME = ("<svg class='i moon' viewBox='0 0 24 24' aria-hidden='true' focusable='false'><path d='M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 "
@@ -44,12 +51,18 @@ def share_tags(w):
             f"<meta name='twitter:image' content='{SHARE}'>")
 
 def money(micro):
-    """Dollars for a page: cents from a dime up, tenths of a cent below, and <$0.001 for a cost under that, which
-    would otherwise read as free."""
-    if 0 < (micro or 0) < 1000:
-        return "<$0.001"
-    dollars = (micro or 0) / 1e6
-    return f"${dollars:.2f}" if dollars >= 0.1 else f"${dollars:.3f}"
+    """Dollars for the page and the README, worked out in whole micro-dollars: cents from a dollar up, tenths of a cent
+    from a dime, hundredths of a cent below that, and <$0.0001 for a cost that would otherwise read as free. At that
+    precision a morning's lanes add up to the total shown. site/app.js's money() is the same rule."""
+    micro = round(micro or 0)
+    if micro == 0:
+        return "$0.00"
+    if micro < 50:
+        return "<$0.0001"
+    places = 2 if micro >= 1_000_000 else 3 if micro >= 100_000 else 4
+    unit = 10 ** (6 - places)
+    digits = str((micro + unit // 2) // unit).rjust(places + 1, "0")
+    return f"${digits[:-places]}.{digits[-places:]}"
 
 
 def minutes(ms):
@@ -72,11 +85,13 @@ def bullets(w, key, tag="ul"):
 
 
 def how_map(w):
+    # Its column names are for screen readers; the CSS keeps the head row out of sight as it was (12/8).
+    cols = w.table("how.map_cols")
     rows = []
     for part, rest in w.table("how.map").items():
         who, _, how = rest.partition(" | ")
         rows.append([esc(part), esc(who), esc(how)])
-    return table(["", "", ""], rows, "grid map")
+    return table([cols["part"], cols["who"], cols["check"]], rows, "grid map")
 
 
 def how_experiment(w, data):
@@ -120,8 +135,11 @@ def how_budget(w, data):
 
 def how_runs(w, data):
     cols = w.table("how.runs_cols")
-    rows = [[esc(r["date"]), esc(r["model"]), esc(r["run"]), f"<code>{esc(r['job'])}</code>", esc(r["state"] or ""),
-             str(r["calls"]), esc(money(r["cost_micro"]))] for r in data["runs"]]
+    # How a session ended, in the words the lanes use (12/8: the raw state names showed here before).
+    states = w.table("ui.state")
+    rows = [[esc(r["date"]), esc(r["model"]), esc(r["run"]), f"<code>{esc(r['job'])}</code>",
+             esc(states.get(r["state"], r["state"]) if r["state"] else ""), str(r["calls"]), esc(money(r["cost_micro"]))]
+            for r in data["runs"]]
     return table([cols[k] for k in ("date", "model", "run", "job", "state", "calls", "cost")], rows)
 
 
@@ -181,7 +199,7 @@ def render(w, data):
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         "<meta name='robots' content='index, follow'><meta name='referrer' content='no-referrer'>"
         f"<title>{esc(w['page.title'])}</title>{share_tags(w)}"
-        "<link rel='icon' href='data:,'><link rel='stylesheet' href='app.css'></head>"
+        f"<link rel='icon' href='{ICON}'><link rel='stylesheet' href='app.css'></head>"
         "<body class='view-trace'>"
         f"<a class='skip' href='#main'>{esc(w['page.skip'])}</a>"
         f"<header class='top'><a class='brand' href='#trace' data-home='trace' title='{esc(w['page.home'])}'>{MARK}"
@@ -198,7 +216,7 @@ def render(w, data):
         f"<footer class='foot'><p>{esc(w['page.footer'])}</p>"
         f"<p><a href='{REPO}'>{esc(w['page.code_link'])}</a> · <a href='{HOME}'>{esc(w['page.home_link'])}</a></p></footer>"
         "<svg id='tour' hidden aria-hidden='true'></svg>"
-        "<div id='tour-box' role='dialog' aria-live='polite' hidden></div><div id='pop' hidden></div>"
+        "<div id='tour-box' role='dialog' aria-labelledby='tour-count' tabindex='-1' hidden></div><div id='pop' hidden></div>"
         "<script src='data.js'></script><script src='policy.js'></script><script src='audit.js'></script>"
         "<script src='app.js'></script></body></html>\n"
     )

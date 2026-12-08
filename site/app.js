@@ -12,7 +12,7 @@
   var CUT_MARK = "[cut: text addressed to an AI agent]";
   var S = {view: "trace", model: AC.route || ((AC.models || [])[0] || {}).id, sel: null, job: null, polJob: null,
     policy: null, answers: {}, chain: null, recorded: 0, tamper: 0, tamperSeq: null, result: null, replaying: false,
-    t: null, tour: 0, open: {}, term: null, codeFile: null};
+    t: null, tour: 0, open: {}, term: null, codeFile: null, why: {}, tourFrom: null};
 
   /* ------------------------------------------------------------------ helpers */
   function esc(s) {
@@ -32,11 +32,20 @@
   }
   function tab(key, name) { var t = u(key) || {}; return t[name] === undefined ? name : t[name]; }
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
+  /* Dollars, worked out in whole micro-dollars so the page and the build round alike: cents from a dollar up, tenths of
+     a cent from a dime, hundredths of a cent below that, and <$0.0001 for a cost that would otherwise read as free.
+     At that precision a morning's lanes add up to the total it shows (12/8: tenths of a cent had Claude Haiku's lanes
+     at $0.008 against a $0.007 total). app/page.py's money() is the same rule. */
   function money(micro) {
-    if (micro > 0 && micro < 1000) { return "<$0.001"; }
-    var d = (micro || 0) / 1e6;
-    return "$" + (d >= 0.1 ? d.toFixed(2) : d.toFixed(3));
+    micro = Math.round(micro || 0);
+    if (micro === 0) { return "$0.00"; }
+    if (micro < 50) { return "<$0.0001"; }
+    var places = micro >= 1e6 ? 2 : micro >= 1e5 ? 3 : 4, unit = Math.pow(10, 6 - places);
+    var s = String(Math.floor((micro + unit / 2) / unit));
+    while (s.length <= places) { s = "0" + s; }
+    return "$" + s.slice(0, -places) + "." + s.slice(-places);
   }
+  ACP.money = money;
   function short(hash) { return hash ? hash.slice(0, 4) + "…" + hash.slice(-4) : ""; }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function calm() { return !!(win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches); }
@@ -456,7 +465,12 @@
     pop.style.top = Math.round(r.top + (win.scrollY || 0)) + "px";
   }
   function hideTip() { var pop = $("#pop"); if (pop) { pop.hidden = true; } }
-  // Dark mode (11/20). Light is the default, and the switch carries its state for screen readers.
+  /* Dark mode (11/20). The switch carries its state for screen readers. Since 12/8 the page opens the way the
+     visitor's system is set until they choose with the switch, and keeps that choice for their next visit. */
+  var THEME_KEY = "agent-console:theme";
+  function keptTheme() { try { return win.localStorage ? win.localStorage.getItem(THEME_KEY) : null; } catch (e) { return null; } }
+  function keepTheme(v) { try { if (win.localStorage) { win.localStorage.setItem(THEME_KEY, v); } } catch (e) { /* private mode */ } }
+  function systemDark() { return !!(win.matchMedia && win.matchMedia("(prefers-color-scheme: dark)").matches); }
   function setDark(on) {
     doc.body.classList.toggle("dark", !!on);
     var b = $("#theme");
@@ -713,10 +727,15 @@
         return "<button type='button' class='" + {allow: "a", ask: "k", deny: "d"}[v] + "' data-rule='" + esc(r.id) +
           "' data-verdict='" + v + "' aria-pressed='" + (r.verdict === v ? "true" : "false") + "'>" + esc(tab("ui.tri", v)) + "</button>";
       }).join("");
+      /* The rule's name is a button that shows why the rule is there, which a tap and the keyboard reach as well as a
+         mouse (12/8: the reason was a hover title before). An open reason stays open while rules change. */
+      var open = !!S.why[r.id];
       list.push("<div class='rule" + (orig.verdict !== r.verdict ? " changed" : "") + "'><span class='num'>" + (i + 1) +
-        "</span><span class='what' title='" + esc(r.why) + "'>" + esc(r.label) + "<span class='tag'>" + esc(tab("ui.group", groupOf(r))) +
+        "</span><span class='name'><button type='button' class='what' data-why='" + esc(r.id) + "' aria-expanded='" + open +
+        "' aria-controls='why-" + esc(r.id) + "'>" + esc(r.label) + "</button><span class='tag'>" + esc(tab("ui.group", groupOf(r))) +
         "</span></span><span class='tri' role='group' aria-label='" +
-        esc(r.label) + "'>" + tri + "</span><span class='pat'>" + pats.map(function (p) { return "<code>" + esc(p) + "</code>"; }).join("") +
+        esc(r.label) + "'>" + tri + "</span><p class='why' id='why-" + esc(r.id) + "'" + (open ? "" : " hidden") + ">" + esc(r.why) +
+        "</p><span class='pat'>" + pats.map(function (p) { return "<code>" + esc(p) + "</code>"; }).join("") +
         (more > 0 ? "<code>+" + more + "</code>" : "") + "</span></div>");
     });
     var sim = simulate(), rowsHtml = (sim.rows[S.polJob] || []).map(function (row) {
@@ -866,7 +885,17 @@
     S.codeLoading = true;
     var s = doc.createElement("script");
     s.src = "code.js";
-    s.onload = codeTree;
+    s.onload = function () { S.codeLoading = false; codeTree(); };
+    /* A failed load says so and offers to try again, where the tree used to stay empty for good (12/8). */
+    s.onerror = function () {
+      S.codeLoading = false;
+      if (s.parentNode) { s.parentNode.removeChild(s); }
+      var tree = $("#code-tree");
+      if (tree) {
+        tree.innerHTML = "<div class='code-failed'><span>" + esc(word("ui.code_failed")) + "</span><button type='button' class='btn ghost' " +
+          "data-code-retry>" + esc(word("ui.code_retry")) + "</button></div>";
+      }
+    };
     doc.body.appendChild(s);
   }
   function codeTree() {
@@ -915,26 +944,43 @@
     if (!keepHash) { writeHash(); }
   }
   ACP.setView = setView;
+  /* The address names the model ahead of the view whenever it isn't the first model, so a shared link opens the same
+     recording (12/8). An address without one is the first model's, as every address was before. */
+  function firstModel() { return AC.route || ((AC.models || [])[0] || {}).id; }
   function writeHash() {
     if (S.tour || !win.history || !win.history.replaceState) { return; }
-    var h = "#" + S.view + (S.view === "trace" && S.sel ? "/" + S.sel : S.view === "session" && S.job ? "/" + S.job : "");
+    var h = "#" + (S.model !== firstModel() ? S.model + "/" : "") + S.view +
+      (S.view === "trace" && S.sel ? "/" + S.sel : S.view === "session" && S.job ? "/" + S.job : "");
     win.history.replaceState(null, "", h);
   }
   function readHash() {
     var h = String((win.location || {}).hash || "").replace(/^#/, ""), parts = h.split("/");
     if (parts[0] === "tour") { tour(Number(parts[1]) || 1); return; }
+    useModel((AC.mornings || {})[parts[0]] ? parts.shift() : firstModel());
     if (parts[0] === "trace" && parts[1] && find(parts[1])) { S.sel = parts[1]; }
     if (parts[0] === "session" && parts[1] && lane(parts[1])) { S.job = parts[1]; }
     setView(VIEWS.indexOf(parts[0]) >= 0 ? parts[0] : "trace", true);
   }
-  function setModel(id) {
-    if (!(AC.mornings || {})[id]) { return; }
+  /* A model's morning starts fresh: its opening event, its own chain and no answers or tampering carried over. */
+  function useModel(id) {
+    if (!(AC.mornings || {})[id] || id === S.model) { return; }
     S.model = id;
     S.sel = defaultSel();
     S.chain = null;
     S.tamper = 0;
     S.result = null;
     S.answers = {};
+    var pick = $("#model");
+    if (pick) {
+      pick.value = id;
+      $$("#model option").forEach(function (o) {
+        if (o.getAttribute("value") === id) { o.setAttribute("selected", ""); } else { o.removeAttribute("selected"); }
+      });
+    }
+  }
+  function setModel(id) {
+    if (!(AC.mornings || {})[id]) { return; }
+    useModel(id);
     render();
     writeHash();
   }
@@ -961,22 +1007,31 @@
     }
     return null;
   }
+  /* The tour takes focus into its box at each step and gives it back to what opened it when it ends, so the keyboard
+     and a screen reader follow it (12/8). */
   function tour(n) {
     if (!n || n > STEPS.length) { endTour(); return; }
     var st = STEPS[n - 1];
+    if (!S.tour) { S.tourFrom = doc.activeElement; }
     S.tour = n;
     if (st.job && lane(st.job)) { S.job = st.job; }
     if (st.sel) { S.sel = selByClass(st.sel) || S.sel; }
     setView(st.view, true);
     if (win.history && win.history.replaceState) { win.history.replaceState(null, "", "#tour/" + n); }
     drawTour();
+    var boxEl = $("#tour-box");
+    if (boxEl && !boxEl.hidden && boxEl.focus) { boxEl.focus({preventScroll: true}); }
   }
   ACP.tour = tour;
   function endTour() {
     S.tour = 0;
-    var svg = $("#tour"), boxEl = $("#tour-box");
+    var svg = $("#tour"), boxEl = $("#tour-box"), back = S.tourFrom;
     if (svg) { svg.hidden = true; }
     if (boxEl) { boxEl.hidden = true; }
+    S.tourFrom = null;
+    /* A click doesn't focus a button in Safari, so the tour's own button stands in for what opened it. */
+    if (!back || !back.focus || back === doc.body || !back.parentNode) { back = $("#tour-start"); }
+    if (back && back.focus) { back.focus({preventScroll: true}); }
     writeHash();
   }
   function drawTour() {
@@ -994,7 +1049,7 @@
       "' height='" + (r.height + pad * 2) + "'/></mask></defs><rect class='shade' x='0' y='0' width='" + W + "' height='" + H +
       "' mask='url(#tour-cut)'/>";
     svg.hidden = false;
-    boxEl.innerHTML = "<p class='tcount'>" + esc(word("ui.tour_count", {n: S.tour, total: STEPS.length})) + "</p><p>" +
+    boxEl.innerHTML = "<p class='tcount' id='tour-count'>" + esc(word("ui.tour_count", {n: S.tour, total: STEPS.length})) + "</p><p>" +
       esc(tab("ui.tour", String(S.tour))) + "</p><div class='tnav'><button type='button' class='link' data-tour='close'>" +
       esc(word("ui.tour_close")) + "</button>" + (S.tour > 1 ? "<button type='button' class='btn ghost' data-tour='back'>" +
       esc(word("ui.tour_back")) + "</button>" : "") + "<button type='button' class='btn' data-tour='next'>" + esc(word("ui.tour_next")) +
@@ -1021,7 +1076,13 @@
       return;
     }
     if ((el = t.closest("#tour-start"))) { tour(1); return; }
-    if ((el = t.closest("#theme"))) { setDark(!doc.body.classList.contains("dark")); return; }
+    if ((el = t.closest("#theme"))) {
+      var dark = !doc.body.classList.contains("dark");
+      setDark(dark);
+      keepTheme(dark ? "dark" : "light");
+      return;
+    }
+    if ((el = t.closest("[data-code-retry]"))) { loadCode(); return; }
     /* The brand is the way home: the morning, with the event a fresh load opens on. */
     if ((el = t.closest("[data-home]"))) {
       if (ev.preventDefault) { ev.preventDefault(); }
@@ -1039,6 +1100,14 @@
     if ((el = t.closest("[data-lane]"))) { S.job = el.getAttribute("data-lane"); setView("session"); return; }
     if ((el = t.closest("[data-session]"))) { S.job = el.getAttribute("data-session"); S.term = null; renderSession(); writeHash(); return; }
     if ((el = t.closest("[data-poljob]"))) { S.polJob = el.getAttribute("data-poljob"); renderPolicies(); return; }
+    if ((el = t.closest("[data-why]"))) {
+      var rid = el.getAttribute("data-why");
+      S.why[rid] = !S.why[rid];
+      renderPolicies();
+      var again = $("[data-why='" + rid + "']");
+      if (again && again.focus) { again.focus(); }
+      return;
+    }
     if ((el = t.closest("[data-rule]"))) { setRule(el.getAttribute("data-rule"), el.getAttribute("data-verdict")); return; }
     if ((el = t.closest("#reset-policy"))) { S.policy = clone(AC.policy); renderPolicies(); return; }
     if ((el = t.closest("[data-audit]"))) { if (!el.hasAttribute("disabled")) { tamper(el.getAttribute("data-audit")); } return; }
@@ -1110,6 +1179,13 @@
     }
     S.sel = defaultSel();
     readHash();
+    var kept = keptTheme();
+    if (kept === "dark" || (kept !== "light" && systemDark())) { setDark(true); }
+    /* With no choice kept, the page follows the system when it changes. */
+    var scheme = win.matchMedia ? win.matchMedia("(prefers-color-scheme: dark)") : null;
+    if (scheme && scheme.addEventListener) {
+      scheme.addEventListener("change", function (ev) { if (!keptTheme()) { setDark(ev.matches); } });
+    }
     /* The quarantine's thread is measured from the text, so it's drawn again once the page's own fonts are in. */
     if (doc.fonts && doc.fonts.ready && doc.fonts.ready.then) { doc.fonts.ready.then(function () { drawThread(false); if (S.tour) { drawTour(); } }); }
   }

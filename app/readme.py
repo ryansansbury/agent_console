@@ -6,14 +6,11 @@ README stays as written. A preview build leaves the README alone.
 import re
 from pathlib import Path
 
+from app.page import money  # noqa: F401  the README's dollars round like the page's
+
 HERE = Path(__file__).resolve().parent.parent
 README = HERE.joinpath("README.md")
 START, END = "<!-- results written by build.py from the recordings -->", "<!-- end of results -->"
-
-
-def money(micro):
-    d = (micro or 0) / 1e6
-    return f"${d:.2f}" if d >= 0.1 else f"${d:.3f}"
 
 
 def minutes(ms):

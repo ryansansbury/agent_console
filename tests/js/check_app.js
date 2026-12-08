@@ -238,6 +238,128 @@ if (AC && ACP) {
     key(here, "ArrowDown");
     check("the down arrow moves to the next lane", ACP.state().sel.indexOf("billing-export:") === 0, ACP.state().sel);
   });
+  /* Added 12/8. */
+  attempt("the spend adds up", () => {
+    const dollars = (s) => Number(String(s).replace(/[^0-9.]/g, ""));
+    const start = ACP.state().model, wrong = [];
+    for (const m of AC.models) {
+      ACP.setModel(m.id);
+      flush();
+      const parts = lanes().map((l) => text(`[data-cost='${l.job}']`)), total = text("[data-kpi='cost']");
+      const sum = parts.reduce((a, s) => a + dollars(s), 0);
+      if (parts.some((s) => s.indexOf("<") >= 0) || Math.round(sum * 1e4) !== Math.round(dollars(total) * 1e4)) {
+        wrong.push(`${m.id}: ${parts.join(" + ")} shown against ${total}`);
+      }
+    }
+    ACP.setModel(start);
+    flush();
+    check("every morning's lane costs add up to the total it shows", wrong.length === 0, wrong.join("; "));
+    // The same table is in tests/test_money.py, so the page and the build round alike.
+    const CASES = {0: "$0.00", 49: "<$0.0001", 50: "$0.0001", 766: "$0.0008", 1037: "$0.0010", 2712: "$0.0027", 7484: "$0.0075",
+      35545: "$0.0355", 35632: "$0.0356", 99949: "$0.0999", 100000: "$0.100", 123140: "$0.123", 999499: "$0.999",
+      1000000: "$1.00", 1234567: "$1.23"};
+    const off = Object.keys(CASES).filter((m) => ACP.money(Number(m)) !== CASES[m]).map((m) => `${m}: ${ACP.money(Number(m))}`);
+    check("the page rounds dollars by the build's rule", off.length === 0, off.join(", "));
+  });
+  attempt("an address carries its model", () => {
+    const start = ACP.state().model, other = AC.models.map((m) => m.id).filter((id) => id !== start)[0];
+    click($("[data-view='trace']"));
+    ACP.setModel(other);
+    flush();
+    click($$(".tk")[2]);
+    const shared = win.location.hash, sel = ACP.state().sel;
+    check("an address on another model names it", shared === `#${other}/trace/${sel}`, shared);
+    const p = fresh({hash: shared}), st = p.ACP.state();
+    check("that address opens the same model and event", st.model === other && st.sel === sel && st.view === "trace", JSON.stringify(st));
+    check("the picker shows that model", p.$("#model").value === other, p.$("#model").value);
+    const s = fresh({hash: `#${other}/session/billing-export`}).ACP.state();
+    check("a session's address opens on its model", s.model === other && s.view === "session" && s.job === "billing-export", JSON.stringify(s));
+    ACP.setModel(start);
+    flush();
+    click($$(".tk")[2]);
+    const home = ACP.state().sel;
+    check("the first model's address stays as it was", win.location.hash === `#trace/${home}`, win.location.hash);
+    const old = fresh({hash: `#trace/${home}`}).ACP.state();
+    check("an address from before the change opens as it did", old.model === start && old.sel === home, JSON.stringify(old));
+  });
+  attempt("a rule's reason opens by tap or key", () => {
+    click($("[data-view='policies']"));
+    const btns = $$("#rules .rule button.what");
+    check("every rule's name is a button for its reason", btns.length === AC.policy.rules.length &&
+      btns.every((b) => b.getAttribute("aria-expanded") === "false" && $("#" + b.getAttribute("aria-controls")).hidden), btns.length);
+    check("no reason hides in a hover title", $$("#rules [title]").length === 0);
+    const id = btns[1].getAttribute("aria-controls"), btn = () => $(`#rules button.what[aria-controls='${id}']`);
+    click(btns[1]);
+    check("pressing a rule's name shows its reason", btn().getAttribute("aria-expanded") === "true" && !$("#" + id).hidden &&
+      text("#" + id) === AC.policy.rules[1].why, text("#" + id));
+    click($("[data-rule='push'][data-verdict='allow']"));
+    check("an open reason stays open when a rule changes", !$("#" + id).hidden);
+    click(btn());
+    check("pressing it again hides it", $("#" + id).hidden && btn().getAttribute("aria-expanded") === "false");
+    click($("#reset-policy"));
+  });
+  attempt("the tour takes focus and gives it back", () => {
+    click($("[data-view='trace']"));
+    const startBtn = $("#tour-start"), box = $("#tour-box");
+    const inBox = () => { for (let n = doc.activeElement; n; n = n.parentNode) { if (n === box) { return true; } } return false; };
+    startBtn.focus();
+    click(startBtn);
+    check("starting the tour puts focus in its box", inBox(), doc.activeElement && doc.activeElement.localName);
+    click($("[data-tour='next']"));
+    check("the next step keeps focus in the box", inBox(), doc.activeElement && doc.activeElement.localName);
+    key(doc.activeElement, "Escape");
+    check("closing the tour puts focus back on its button", ACP.state().tour === 0 && doc.activeElement === startBtn,
+      doc.activeElement && doc.activeElement.getAttribute("id"));
+  });
+  attempt("the theme follows the system and keeps a choice", () => {
+    const KEY = "agent-console:theme", dark = (p) => p.doc.body.classList.contains("dark");
+    const a = fresh({dark: true, stored: {}});
+    check("a dark system opens dark", dark(a) && a.$("#theme").getAttribute("aria-pressed") === "true");
+    a.click(a.$("#theme"));
+    check("the switch turns it light and keeps that", !dark(a) && a.win.localStorage.getItem(KEY) === "light");
+    check("a kept light beats a dark system", !dark(fresh({dark: true, stored: {[KEY]: "light"}})));
+    check("a kept dark beats a light system", dark(fresh({dark: false, stored: {[KEY]: "dark"}})));
+    check("with neither it opens light", !dark(fresh({})));
+  });
+  attempt("the code view recovers from a failed load", () => {
+    const p = fresh({noCode: true});
+    p.click(p.$("[data-view='how']"));
+    const scripts = () => p.doc.body.querySelectorAll("script").filter((s) => s.src === "code.js");
+    const first = scripts()[0];
+    check("How it works asks for the code once", scripts().length === 1, scripts().length);
+    if (first && first.onerror) { first.onerror(); }
+    check("a failed load says so and offers to try again", /\S/.test(p.$("#code-tree").textContent) && !!p.$("#code-tree [data-code-retry]"),
+      p.$("#code-tree").textContent);
+    p.click(p.$("#code-tree [data-code-retry]"));
+    check("trying again asks for the code again", scripts().length === 1 && scripts()[0] !== first, scripts().length);
+  });
+}
+
+/* A fresh copy of the page for what only a fresh load shows: an address someone shared, the theme a visitor's system
+   or last visit chose, and a code file that fails to load. Added 12/8. */
+function fresh(opts) {
+  opts = opts || {};
+  const d = new Document(html), t = [];
+  const w = {document: d, innerWidth: 1600, innerHeight: 1000, addEventListener() {}, devicePixelRatio: 1,
+    setTimeout(fn) { t.push(fn); return t.length; }, clearTimeout(id) { if (id) { t[id - 1] = null; } },
+    location: {hash: opts.hash || "", protocol: "file:"}, history: {replaceState(s, x, url) { w.location.hash = url; }},
+    scrollX: 0, scrollY: 0};
+  if (opts.dark !== undefined) {
+    w.matchMedia = (q) => ({matches: /prefers-color-scheme: dark/.test(q) ? !!opts.dark : false, addEventListener() {}});
+  }
+  if (opts.stored !== undefined) {
+    const store = Object.assign({}, opts.stored);
+    w.localStorage = {getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); },
+      removeItem: (k) => { delete store[k]; }};
+  }
+  w.window = w;
+  const c = vm.createContext(w);
+  for (const name of ["data.js", "policy.js", "audit.js"].concat(opts.noCode ? [] : ["code.js"], ["app.js"])) {
+    vm.runInContext(fs.readFileSync(path.join(SITE, name), "utf8"), c, {filename: name});
+  }
+  const run = () => { for (let g = 0; g < 400 && t.some(Boolean); g++) { const i = t.findIndex(Boolean), fn = t[i]; t[i] = null; fn(); } };
+  run();
+  return {win: w, doc: d, ACP: w.ACP, $: (s) => d.querySelector(s), click: (el) => { d.dispatch("click", el); run(); }};
 }
 
 const failed = checks.filter((c) => !c.ok);
