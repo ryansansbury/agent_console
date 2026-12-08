@@ -206,7 +206,8 @@ def render(w, data):
         f"<b>{esc(w['page.title'])}</b></a>"
         f"<nav class='tabs' aria-label='views'>{tabs}</nav>"
         f"<div class='grow'></div><label class='picker'><span>{esc(w['page.model'])}</span>"
-        "<select id='model'></select></label>"
+        # 12/8: the select carries its own name, since its label's text is hidden at 1400 px and under.
+        f"<select id='model' aria-label='{esc(w['page.model'])}'></select></label>"
         f"<button type='button' id='replay' class='btn'>{PLAY}{esc(w['page.replay'])}</button>"
         f"<button type='button' id='tour-start' class='btn ghost'>{TOUR}{esc(w['page.tour'])}</button>"
         f"<button type='button' id='theme' class='theme' aria-pressed='false' aria-label='{esc(w['page.dark'])}' "

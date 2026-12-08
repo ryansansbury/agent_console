@@ -53,6 +53,10 @@ class Build(unittest.TestCase):
         self.assertNotRegex(loads, r"<(?:script|img|link|iframe|audio|video|source)[^>]+(?:src|href)=['\"](?:https?:)?[/][/]")
         self.assertEqual(re.findall(r"<script src='([^']+)'", self.html), ["data.js", "policy.js", "audit.js", "app.js"])
 
+    def test_the_model_picker_keeps_its_name_at_every_width(self):
+        # 12/8: axe found the picker nameless at 1400 px and under, where its label's text is display: none.
+        self.assertIn(f"<select id='model' aria-label='{page.esc(words.load()['page.model'])}'>", self.html)
+
     def test_every_view_has_its_frame(self):
         for view in page.VIEWS:
             self.assertIn(f"id='v-{view}'", self.html)
