@@ -857,21 +857,25 @@
       "<button type='button' class='btn ghost' data-audit='2'" + (S.tamper !== 1 ? " disabled" : "") + ">" + esc(word("ui.tamper2")) + "</button>" +
       "<button type='button' class='btn ghost' data-audit='3'" + (S.tamper !== 2 ? " disabled" : "") + ">" + esc(word("ui.tamper3")) + "</button>" +
       "<button type='button' class='link' data-audit='reset'" + (S.tamper ? "" : " disabled") + ">" + esc(word("ui.tamper_reset")) + "</button>";
+    /* Each cell carries its column's class and name: a phone lays an entry out as one block and shows the rule's and the
+       hash's names there (12/13). The roles keep the log a table for screen readers whatever the CSS does to it. */
+    var keys = ["seq", "at", "session", "actor", "action", "target", "verdict", "rule", "hash"], mono = {seq: 1, at: 1, target: 1, hash: 1};
+    function cell(k, inner) {
+      return "<td role='cell' class='c-" + k + (mono[k] ? " m" : "") + "' data-label='" + esc(cols[k] || k) + "'>" + inner + "</td>";
+    }
     var rows = list.map(function (en) {
       var cls = en.seq === bad ? "bad" : en.actor === "you" ? "mine" : en.seq === S.tamperSeq ? "changed" : "";
-      return "<tr class='" + cls + "'><td class='m'>" + en.seq + "</td><td class='m'>" + esc(String(en.at).slice(11, 19)) + "</td><td>" +
-        esc(en.session) + "</td><td>" + esc(tab("ui.actor", en.actor)) + "</td><td>" + esc(en.action) + "</td><td class='m'>" + esc(en.target) +
-        "</td><td>" + (en.verdict ? pill(en.verdict, en.verdict) : "") + "</td><td>" + esc(en.rule) + "</td><td class='m'>" + esc(short(en.hash)) +
-        "</td></tr>";
+      return "<tr role='row' class='" + cls + "'>" + cell("seq", en.seq) + cell("at", esc(String(en.at).slice(11, 19))) + cell("session", esc(en.session)) +
+        cell("actor", esc(tab("ui.actor", en.actor))) + cell("action", esc(en.action)) + cell("target", esc(en.target)) +
+        cell("verdict", en.verdict ? pill(en.verdict, en.verdict) : "") + cell("rule", esc(en.rule)) + cell("hash", esc(short(en.hash))) + "</tr>";
     }).join("");
     var spots = scrolls(hostEl);
     hostEl.innerHTML = "<div class='audit card'><h2>" + esc(tab("ui.view_heads", "audit")) + "</h2><p class='lead'>" + esc(word("ui.audit_lead")) +
       "</p><p class='hash'>" + esc(word("ui.published")) + " · " + esc(m.audit.head) + "</p><div class='auditbar'>" + buttons + "</div>" +
       (S.tamper ? "<p class='note'>" + esc(word("ui.tamper_note", {seq: S.tamperSeq})) + "</p>" : "") + result +
-      "<div class='scroll' data-keep='ledger'><table class='ledger'><thead><tr>" + ["seq", "at", "session", "actor", "action", "target", "verdict", "rule",
-        "hash"].map(function (k) {
-        return "<th>" + esc(cols[k] || k) + "</th>";
-      }).join("") + "</tr></thead><tbody>" + rows + "</tbody></table></div></div>";
+      "<div class='scroll' data-keep='ledger'><table class='ledger' role='table'><thead role='rowgroup'><tr role='row'>" + keys.map(function (k) {
+        return "<th role='columnheader'>" + esc(cols[k] || k) + "</th>";
+      }).join("") + "</tr></thead><tbody role='rowgroup'>" + rows + "</tbody></table></div></div>";
     restore(hostEl, spots);
     /* The entry the check fails at, or the one that was changed, comes into view inside the log. */
     var mark = $(".ledger tr.bad", hostEl) || $(".ledger tr.changed", hostEl);

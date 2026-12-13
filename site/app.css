@@ -409,6 +409,8 @@ button.kpi:hover { background: #121925; }
 .ledger td { padding: 5px 6px; border-bottom: 1px solid var(--line2); vertical-align: top; overflow-wrap: anywhere; }
 .ledger tbody tr:hover td { background: #fafbfc; }
 .ledger td.m { font-family: var(--mono); font-size: 11px; }
+/* A number, a time or a hash never breaks across lines (12/13: a tablet showed entry 10 as 1 over 0). */
+.ledger .c-seq, .ledger .c-at, .ledger .c-hash { white-space: nowrap; }
 .ledger td .pill { font-size: 10px; }
 .ledger tr.bad td { background: var(--deny-bg); }
 .ledger tr.mine td { background: var(--cyan-bg); }
@@ -458,7 +460,6 @@ table.map thead { position: absolute; width: 1px; height: 1px; overflow: hidden;
 #tour-box .tcount { font: 600 11px var(--mono); color: var(--cyan); }
 #tour-box .tnav { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 12px; }
 .foot { padding: 18px 26px 70px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; margin-top: 24px; }
-.foot p + p { margin-top: 6px; }
 .foot a { white-space: nowrap; }
 .screens { display: none; }
 
@@ -482,7 +483,8 @@ table.map thead { position: absolute; width: 1px; height: 1px; overflow: hidden;
   main { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 12px 24px 10px; }
   .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .foot { display: flex; align-items: center; gap: 24px; margin: 0; padding: 8px 24px; font-size: 12px; background: #fff; }
-  .foot p + p { margin: 0 0 0 auto; }
+  /* The links keep the line's right end (12/13: the note that sat at its left came out). */
+  .foot p:last-child { margin: 0 0 0 auto; }
 
   /* the morning and its inspector */
   #v-trace .trace { flex: none; }
@@ -664,3 +666,33 @@ body.dark .theme .sun { display: inline; } body.dark .theme .moon, .theme .sun {
 .how .std { margin-top: 6px; }
 .how .std b { color: var(--ink); font-weight: 650; }
 .how h3.sub { font-size: 14.5px; font-weight: 650; margin: 18px 0 4px; }
+
+/* The audit log on a phone (12/13): nine columns left the On column two characters wide and an entry 565 px tall. Each
+   entry is one block instead: its number, time and session with the verdict at the right, then who and what, then
+   what it was on across the whole width, then the rule and the hash under their names. The column heads stay for
+   screen readers, and app.js gives the table its roles so it reads as a table whatever the layout. */
+@media (max-width: 640px) {
+  .ledger thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ledger, .ledger tbody { display: block; }
+  .ledger tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 10px; padding: 9px 6px; border-bottom: 1px solid var(--line2); }
+  .ledger tr::before { content: ""; order: 5; flex-basis: 100%; height: 0; }
+  .ledger td { display: block; padding: 0; border-bottom: 0; }
+  .ledger .c-seq { order: 1; font-weight: 600; }
+  .ledger .c-seq::before { content: attr(data-label); }
+  .ledger .c-at { order: 2; }
+  .ledger .c-session { order: 3; }
+  .ledger .c-verdict { order: 4; margin-left: auto; }
+  .ledger .c-actor { order: 6; }
+  .ledger .c-action { order: 7; font-weight: 600; }
+  .ledger .c-target { order: 8; flex-basis: 100%; }
+  .ledger .c-rule { order: 9; }
+  .ledger .c-hash { order: 10; }
+  .ledger .c-rule:not(:empty)::before, .ledger .c-hash::before { content: attr(data-label) " "; color: var(--muted);
+    font-family: Inter, system-ui, sans-serif; }
+  .ledger tbody tr:hover td, .ledger tr.bad td, .ledger tr.mine td, .ledger tr.changed td { background: none; }
+  .ledger tr.bad { background: var(--deny-bg); }
+  .ledger tr.mine { background: var(--cyan-bg); }
+  .ledger tr.changed { background: #fff7e6; }
+  body.dark .ledger tbody tr:hover td, body.dark .ledger tr.changed td { background: none; }
+  body.dark .ledger tr.changed { background: #2b2316; }
+}

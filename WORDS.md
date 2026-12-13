@@ -52,10 +52,6 @@ Take the tour
 
 A development preview from the scripted stand-in with no model behind it
 
-## page.footer
-
-Fictional vendors, throwaway projects and real sessions recorded on my machine under a policy written for this demo.
-
 ## page.home
 
 Back to the morning

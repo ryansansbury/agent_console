@@ -16,8 +16,8 @@ system and once from a small server on 127.0.0.1 at a free port. Everything goes
     screens/<768|390>-<view>.png    a tablet and a phone, every view
     screens/gallery-<name>.png      the README's gallery at 1600 by 1000, copied to docs/gallery/ after a real build
     layout.json                     last lines under 80% full, text over text, boxes that spill, anything wider than the
-                                    window, a desktop page that scrolls (only the cards may), and whether the
-                                    quarantine's thread drew, for each shot
+                                    window, a desktop page that scrolls (only the cards may), whether the quarantine's
+                                    thread drew, and the audit log's tallest entry, for each shot
     console.json, network.json      anything the page logged as an error, and every request it made
     browser_check.json              the summary this prints
 
@@ -129,8 +129,29 @@ LAYOUT_JS = """(function () {
       if (Math.min(f.r, g.r) - Math.max(f.l, g.l) > 2) { out.overlaps.push(f.text + ' / ' + g.text); }
     }
   }
+  // The audit log's tallest entry in pixels (12/13: on a phone its nine columns made one 565 px tall).
+  var entries = Array.prototype.filter.call(document.querySelectorAll('.ledger tbody tr'), function (r) {
+    return r.checkVisibility(); });
+  out.ledger_row_max = entries.length ? Math.round(Math.max.apply(null, entries.map(function (r) {
+    return r.getBoundingClientRect().height; }))) : 0;
   return out;
 })()"""
+# The tallest an audit log entry may be at any width: four lines of a phone's block and their padding (12/13).
+LEDGER_ROW_MAX = 160
+# What LAYOUT_JS measures that isn't a problem in itself: the quarantine's thread and the tallest audit log entry.
+MEASURES = ("thread", "ledger_row_max")
+
+
+def tall_ledgers(layout):
+    """{shot: px} for each shot whose tallest audit log entry is over LEDGER_ROW_MAX."""
+    return {name: found["ledger_row_max"] for name, found in layout.items()
+            if (found or {}).get("ledger_row_max", 0) > LEDGER_ROW_MAX}
+
+
+def layout_problems(layout):
+    """{shot: {kind: found}} for each shot with something wrong in its layout, leaving out the plain measures."""
+    return {name: {k: v for k, v in found.items() if k not in MEASURES and v}
+            for name, found in layout.items() if any(v for k, v in found.items() if k not in MEASURES)}
 
 
 def find_chrome(given=None):
@@ -390,12 +411,14 @@ def main(argv=None):
     OUT.joinpath("console.json").write_text(json.dumps(b.console, indent=1) + "\n", encoding="utf-8")
     OUT.joinpath("network.json").write_text(json.dumps({"requests": b.requests, "outside": outside}, indent=1) + "\n",
                                             encoding="utf-8")
-    problems = {name: {k: v for k, v in found.items() if k != "thread" and v}
-                for name, found in layout.items() if any(v for k, v in found.items() if k != "thread")}
+    problems = layout_problems(layout)
     thread_bad = [n for n, f in layout.items() if (f.get("thread") or {}).get("bad")]
+    tall = tall_ledgers(layout)
     summary = {"shots": len(list(SHOTS.glob("*.png"))), "layout_problems": problems, "console_errors": len(b.console),
                "requests_outside": outside, "thread_with_bad_numbers": thread_bad,
-               "card_thread_drawn": bool((layout.get("card-1600", {}).get("thread") or {}).get("threads"))}
+               "card_thread_drawn": bool((layout.get("card-1600", {}).get("thread") or {}).get("threads")),
+               "ledger_too_tall": tall,
+               "ledger_row_max": {n: f["ledger_row_max"] for n, f in layout.items() if (f or {}).get("ledger_row_max")}}
     OUT.joinpath("browser_check.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
     # The README's gallery comes from the real build only, never the labeled preview.
     if '"preview":false' in SITE.joinpath("data.js").read_text(encoding="utf-8")[:200]:
@@ -406,7 +429,9 @@ def main(argv=None):
     print(f"{summary['shots']} screenshots in owner/out/screens/. Layout problems in {len(problems)} shot(s), "
           f"{len(b.console)} console error(s), {len(outside)} request(s) off the page's own files, and the card's thread "
           f"{'drew' if summary['card_thread_drawn'] else 'did not draw'}.")
-    return 1 if problems or b.console or outside or thread_bad else 0
+    if tall:
+        print(f"An audit log entry over {LEDGER_ROW_MAX} px tall at {', '.join(f'{n} ({px} px)' for n, px in sorted(tall.items()))}.")
+    return 1 if problems or b.console or outside or thread_bad or tall else 0
 
 
 if __name__ == "__main__":

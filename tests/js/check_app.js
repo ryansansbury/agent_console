@@ -181,6 +181,18 @@ if (AC && ACP) {
     click($("[data-view='audit']"));
     const rows = $$(".ledger tbody tr").length;
     check("the log lists every entry", rows === ACP.state().chain && rows > 10, rows);
+    // 12/13: a phone shows each entry as one block, so every cell carries its column's class and name (the rule and the
+    // hash show their names there), and the roles keep the log a table for screen readers whatever the CSS does.
+    const keys = ["seq", "at", "session", "actor", "action", "target", "verdict", "rule", "hash"];
+    const cells = ($$(".ledger tbody tr")[0] || {children: []}).children;
+    check("each entry's cells carry their column's class and name", cells.length === keys.length && keys.every((k, i) =>
+      cells[i].getAttribute("data-label") === (U.audit_cols || {})[k] && cells[i].className.split(" ").indexOf("c-" + k) >= 0),
+      cells.map((c) => c.getAttribute("data-label") + " " + c.className).join(", "));
+    check("the log keeps its table roles", ($("table.ledger") || {getAttribute() { return null; }}).getAttribute("role") === "table" &&
+      $$(".ledger thead, .ledger tbody").every((g) => g.getAttribute("role") === "rowgroup") &&
+      $$(".ledger tr").every((r) => r.getAttribute("role") === "row") &&
+      $$(".ledger th").every((h) => h.getAttribute("role") === "columnheader") &&
+      $$(".ledger td").every((d) => d.getAttribute("role") === "cell"));
     click($("[data-audit='verify']"));
     check("the chain verifies", $$(".result.ok").length === 1);
     click($("[data-audit='1']"));

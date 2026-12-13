@@ -41,8 +41,31 @@ class Build(unittest.TestCase):
         self.assertEqual(self.code, 0)
         w = words.load()
         self.assertIn(f"<title>{w['page.title']}</title>", self.html)
-        self.assertIn(w["page.footer"], self.html)
         self.assertIn(w["page.preview"], self.html)
+
+    def test_the_footer_holds_only_its_links(self):
+        # 12/13, the review's call: the footer's note comes out and its two links stay.
+        w = words.load()
+        self.assertIn(f"<footer class='foot'><p><a href='{page.REPO}'>{page.esc(w['page.code_link'])}</a> · "
+                      f"<a href='{page.HOME}'>{page.esc(w['page.home_link'])}</a></p></footer>", self.html)
+        with self.assertRaises(words.MissingWord):
+            w["page.footer"]
+        # On a desktop the links keep their place at the right end of the footer's line, with or without a note.
+        css = HERE.joinpath("site", "app.css").read_text(encoding="utf-8")
+        self.assertIn(".foot p:last-child { margin: 0 0 0 auto; }", css)
+
+    def test_the_audit_log_reads_as_one_block_per_entry_on_a_phone(self):
+        # 12/13: on a phone the log's nine columns left the On column two characters wide and an entry 565 px tall.
+        css = HERE.joinpath("site", "app.css").read_text(encoding="utf-8")
+        phone = re.search(r"@media \(max-width: 640px\) \{(.*?)\n\}", css, re.S)
+        self.assertIsNotNone(phone, "app.css has no phone rules at 640 px")
+        rules = phone.group(1)
+        self.assertRegex(rules, r"\.ledger tr \{[^}]*display: flex;[^}]*flex-wrap: wrap;")
+        self.assertRegex(rules, r"\.ledger \.c-target \{[^}]*flex-basis: 100%;")
+        self.assertRegex(rules, r"\.ledger thead \{[^}]*position: absolute;[^}]*clip: rect\(0 0 0 0\);")
+        self.assertRegex(rules, r"\.ledger \.c-rule:not\(:empty\)::before, \.ledger \.c-hash::before \{[^}]*content: attr\(data-label\)")
+        # At every width the number, the time and the hash stay on one line (a tablet split 10 into 1 and 0).
+        self.assertIn(".ledger .c-seq, .ledger .c-at, .ledger .c-hash { white-space: nowrap; }", css)
 
     def test_no_inline_style_or_script_and_nothing_loaded_from_another_site(self):
         self.assertNotIn(" style=", self.html)
