@@ -32,8 +32,8 @@ VIEWS = ("trace", "session", "policies", "audit", "how")
 REPO = "https://github.com/ryansansbury/agent_console"
 HOME = "https://www.ryansansbury.com/"
 LIVE = HOME + "agent-console/"
-# The share card is the top 838 rows of the 1600 by 1000 card shot, the ratio link previews use, and ?v=1 changes with it.
-SHARE = HOME + "images/share/agent-console.png?v=2"
+# The share card is the top 838 rows of the 1600 by 1000 card shot, the ratio link previews use, and ?v= changes with it.
+SHARE = HOME + "images/share/agent-console.png?v=3"
 
 
 

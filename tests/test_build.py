@@ -57,6 +57,12 @@ class Build(unittest.TestCase):
         # 12/8: axe found the picker nameless at 1400 px and under, where its label's text is display: none.
         self.assertIn(f"<select id='model' aria-label='{page.esc(words.load()['page.model'])}'>", self.html)
 
+    def test_the_link_preview_has_a_new_address_for_its_new_image(self):
+        # 12/13: the 12/8 fixes changed the card shot, and so the link preview image, while ?v=2 (live since 11/20) still
+        # named the old one. A site that cached ?v=2 keeps showing it, so the new image goes out under ?v=3.
+        self.assertTrue(page.SHARE.endswith("images/share/agent-console.png?v=3"))
+        self.assertEqual(self.html.count("images/share/agent-console.png?v=3'"), 2)
+
     def test_every_view_has_its_frame(self):
         for view in page.VIEWS:
             self.assertIn(f"id='v-{view}'", self.html)
